@@ -68,7 +68,7 @@ Local validation results (80/20 split):
 ## 🚀 Run Locally
 
 ```bash
-git clone https://github.com/<your-username>/<repo-name>.git
+git clone https://github.com/<chay123-crypto>/<mcq-solver-transformers>.git
 cd <repo-name>
 pip install -r requirements.txt
 streamlit run app.py
