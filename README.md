@@ -62,7 +62,7 @@ The project progresses from simple heuristics and classical NLP baselines to a c
 ├── app.py                                   # Streamlit inference app
 ├── requirements.txt
 ├── inference_notebook.ipynb                 # Final evaluation & ensemble inference notebook
-├── training.ipynb                           # Earlier unified notebook (EDA → baselines → fine-tuning)
+├── initial_version.ipynb                    # Earlier unified notebook (EDA → baselines → fine-tuning)
 ├── training/
 │   ├── electra_large_training.ipynb         # ELECTRA-Large multiple-choice training notebook
 │   └── qwen_1.5b_4b_training.ipynb          # Qwen2.5-1.5B & Qwen2.5-3B QLoRA training notebook
