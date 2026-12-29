@@ -1,6 +1,6 @@
-# 🧠 MCQ Solver: Multiple-Choice Question Answering with Transformers
+# 🧠 MCQ Solver: Multiple-Choice Question Answering with Transformers & LLMs
 
-Fine-tuned **ELECTRA** and **RoBERTa** to pick the correct answer from five options (A–E), compared against classical and neural baselines, and deployed as an interactive **Streamlit** app.
+Fine-tuned **ELECTRA-Large** and **4-bit QLoRA Qwen2.5 (1.5B & 3B)** models to pick the correct answer from five options (A–E), benchmarked against classical and neural baselines, combined in a weighted probability ensemble, and deployed with an interactive **Streamlit** app.
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](http://mcq-transformers-solver.streamlit.app/)
 [![Model](https://img.shields.io/badge/Model-Hugging%20Face-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/24f2002314/electra-mcq-solver)
@@ -17,64 +17,76 @@ Fine-tuned **ELECTRA** and **RoBERTa** to pick the correct answer from five opti
 
 ## 📌 Overview
 
-Given a question and five candidate answers, the model predicts which option is correct and returns its top-3 predictions with confidence scores. The questions are mostly science-focused (physics and biology dominate), and performance is measured with **MAP@3** and **accuracy**.
+Given a question and five candidate answers (`A`–`E`), the pipeline predicts the most likely answer and returns ranked predictions with confidence scores. The dataset is predominantly science-focused (physics and biological sciences), and performance is evaluated using **MAP@3** and **Accuracy**.
 
-🏆 **Best leaderboard score: MAP@3 = 0.76101** (ELECTRA + RoBERTa ensemble).
+🏆 **Best validation score: MAP@3 = 0.760604 | Accuracy = 0.659431** (**0.45 ELECTRA-Large + 0.55 Qwen2.5-3B QLoRA** ensemble).
 
-The project follows a progression from simple heuristics to fine-tuned transformers, so each step shows what the extra complexity buys.
+The project progresses from simple heuristics and classical NLP baselines to a custom feed-forward ANN, encoder-based multiple-choice fine-tuning, and 4-bit QLoRA causal LLM fine-tuning.
 
 ## 🔬 Approach
 
-1. **EDA**: answer-class balance (slightly biased towards B), length-bias check, length distributions to choose the tokenizer `max_length`, and word clouds.
-2. **Feature engineering**: prompt/option lengths, word overlap, "none/all of the above" flags and length ranks.
-3. **Baselines**
-   - Longest-option heuristic
-   - TF-IDF prompt–option similarity
-   - Word2Vec cosine similarity
-   - Custom feed-forward ANN (`MCQANN`) on the engineered features
-4. **Transformer fine-tuning** (`AutoModelForMultipleChoice`) on an augmented training set (options shuffled and relabelled):
-   - `google/electra-base-discriminator`: lr 4e-5, 6 epochs
-   - `roberta-base`: lr 3e-5, 5 epochs
-5. **Ensemble**: weighted average of the softmaxed logits (**0.8 ELECTRA + 0.2 RoBERTa**) for the final test predictions.
-6. **Experiment tracking** with Weights & Biases, and **deployment** with Streamlit.
+1. **EDA & Data Preparation**:
+   - Null-value verification, answer-class distribution check (slight bias toward `B`, lowest toward `D`), length-bias analysis, token length profiling (`100–200` chars typical), and stopword-filtered word clouds.
+   - Duplicate prompts were intentionally retained after empirically improving leaderboard performance.
+   - 80/20 train/validation split (`random_state` fixed).
+2. **Feature Engineering**:
+   - Prompt/option character lengths, prompt–option word overlap counts, special-option flags (`none/all of the above`), and per-row option length ranks.
+3. **Baselines**:
+   - **Longest-Length Heuristic**
+   - **TF-IDF Similarity** (prompt–option cosine similarity)
+   - **Word2Vec Similarity** (lightweight Word2Vec embeddings trained on train text)
+   - **Custom ANN (`MCQANN`)** over TF-IDF, Word2Vec, length, and engineered features
+4. **Transformer & LLM Fine-Tuning**:
+   - **ELECTRA-Large (`AutoModelForMultipleChoice`)**: fine-tuned on an augmented training set (options shuffled and relabelled) with `fp16`, cosine/warmup schedule (`lr=2e-5`, 2 epochs), saved in `models/final-models/electra-best`.
+   - **Qwen2.5-1.5B-Instruct (4-bit NF4 QLoRA via PEFT & `bitsandbytes`)**: trained to score `A`–`E` next-token logits (`make_prompt`), adapter saved in `models/final-models/qwen-best`.
+   - **Qwen2.5-3B-Instruct (4-bit NF4 QLoRA via PEFT & `bitsandbytes`)**: trained with the same causal-LM `A`–`E` scoring setup, adapter saved in `models/final-models/qwen-4b`.
+5. **Final Ensemble (`inference_notebook.ipynb`)**:
+   - Weighted probability blend of softmaxed logits: **`0.45 * ELECTRA-Large + 0.55 * Qwen2.5-3B QLoRA`**.
 
-## 📊 Results
-
-**Leaderboard (held-out test set): MAP@3 = 0.76101** with the 0.8 ELECTRA + 0.2 RoBERTa ensemble.
-
-Local validation results (80/20 split):
+## 📊 Results (80/20 Validation Split)
 
 | Model | Val MAP@3 | Val Accuracy |
 |---|---|---|
-| Longest-option heuristic | 0.497 | 0.383 |
-| TF-IDF similarity | 0.532 | 0.353 |
-| Word2Vec similarity | 0.374 | 0.210 |
-| Custom ANN | 0.916 | 0.868 |
-| RoBERTa-base |1.000 | 0.988 |
-| **ELECTRA-base** | **1.000** | **1.000** |
-
-> ⚠️ **Note:** the ELECTRA validation score is likely inflated because the augmented training set contains duplicated prompts. The held-out leaderboard score (**0.76101 MAP@3**) is the more reliable figure.
+| **Ensemble (ELECTRA-Large + Qwen2.5-3B)** | **0.760604** | **0.659431** |
+| Qwen2.5-3B QLoRA | 0.751372 | 0.643713 |
+| Qwen2.5-1.5B QLoRA | 0.731163 | 0.613772 |
+| ELECTRA-Large | 0.689122 | 0.564371 |
+| Custom ANN (`MCQANN`) | 0.460080 | 0.308383 |
+| Longest-Length Heuristic | 0.453967 | 0.304641 |
+| Word2Vec Similarity | 0.380863 | 0.220060 |
+| TF-IDF Similarity | 0.379865 | 0.230539 |
 
 ## 🗂️ Project Structure
 
 ```
-├── app.py                         # Streamlit inference app
+├── app.py                                   # Streamlit inference app
 ├── requirements.txt
-├── training.ipynb                 # Main notebook: EDA → baselines → fine-tuning → ensemble
-├── milestones/                    # Course milestone notebooks (1–5)
-└── models/                        # Saved checkpoints (see note below)
+├── inference_notebook.ipynb                 # Final evaluation & ensemble inference notebook
+├── training.ipynb                           # Earlier unified notebook (EDA → baselines → fine-tuning)
+├── training/
+│   ├── electra_large_training.ipynb         # ELECTRA-Large multiple-choice training notebook
+│   └── qwen_1.5b_4b_training.ipynb          # Qwen2.5-1.5B & Qwen2.5-3B QLoRA training notebook
+├── milestones/                              # Course milestone notebooks (1–5)
+├── demo/                                    # App screenshots
+└── models/
+    ├── Electra-best-model/                  # Earlier ELECTRA checkpoint
+    ├── Roberta-Best-Model/                  # Earlier RoBERTa checkpoint
+    └── final-models/                        # Final models used in inference_notebook.ipynb (Git LFS)
+        ├── electra-best/                    # Fine-tuned ELECTRA-Large weights & tokenizer
+        ├── qwen-best/                       # Qwen2.5-1.5B QLoRA adapter & tokenizer
+        └── qwen-4b/                         # Qwen2.5-3B QLoRA adapter & tokenizer
 ```
 
 ## 🚀 Run Locally
 
 ```bash
-git clone https://github.com/<chay123-crypto>/<mcq-solver-transformers>.git
-cd <repo-name>
+git clone https://github.com/chay123-crypto/mcq-solver-transformers.git
+cd mcq-solver-transformers
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The app downloads the fine-tuned model from Hugging Face on first run, so the first launch takes a moment.
+> **Note on `inference_notebook.ipynb`:** Running the 4-bit Qwen2.5 models requires `bitsandbytes>=0.46.1`, `peft`, and a CUDA GPU (`pip install -U bitsandbytes>=0.46.1`).
 
 ## 🖥️ Using the App
 
@@ -84,7 +96,7 @@ The app downloads the fine-tuned model from Hugging Face on first run, so the fi
 
 ## 🛠️ Tech Stack
 
-Python · PyTorch · Hugging Face Transformers · scikit-learn · Gensim (Word2Vec) · Pandas / NumPy / Matplotlib · Weights & Biases · Streamlit
+Python · PyTorch · Hugging Face Transformers · PEFT (QLoRA) · `bitsandbytes` · scikit-learn · Gensim (Word2Vec) · Pandas / NumPy / Matplotlib · Streamlit · Git LFS
 
 ## 📚 Context
 
@@ -92,6 +104,6 @@ Built as the Deep Learning & Generative AI project for the **IIT Madras BS in Da
 
 ## 👤 Author
 
-**Sai Chaithanyia**
+**Sai Chaithanya**
 
 ---
